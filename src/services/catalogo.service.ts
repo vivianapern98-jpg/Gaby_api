@@ -1,11 +1,47 @@
-const prisma = require('../config/prisma');
+import { prisma } from '../config/prisma.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import type {
+  MapaTasas,
+  PreciosConvertidos,
+  TasaInfo
+} from '../utils/currency.js';
 
-function detectarCodigoMoneda(nombre, id) {
+export interface FiltrosProductos {
+  categoria?: string;
+  buscar?: string;
+  destacado?: string;
+  moneda?: string;
+}
+
+export interface ProductoPublico {
+  id: string;
+  categoria_id: string;
+  categoria_nombre: string | null;
+  estado?: string;
+  nombre: string;
+  descripcion: string | null;
+  moneda_referencia: 'USD';
+  moneda_activa: string;
+  precio_usd: number;
+  precios: PreciosConvertidos;
+  stock_disponible: number;
+  disponible: boolean;
+  destacado: boolean;
+  fotos: string[];
+  imagenPrincipal: string | null;
+}
+
+function detectarCodigoMoneda(nombre: string, id: string): string {
   const texto = `${nombre || ''} ${id || ''}`.toUpperCase();
   if (texto.includes('USD') || texto.includes('DOLAR') || texto.includes('DÓLAR')) {
     return 'USD';
   }
-  if (texto.includes('VES') || texto.includes('BOLIVAR') || texto.includes('BOLÍVAR') || texto.includes('BS')) {
+  if (
+    texto.includes('VES') ||
+    texto.includes('BOLIVAR') ||
+    texto.includes('BOLÍVAR') ||
+    texto.includes('BS')
+  ) {
     return 'VES';
   }
   if (texto.includes('COP') || texto.includes('PESO')) {
@@ -14,11 +50,22 @@ function detectarCodigoMoneda(nombre, id) {
   return id || 'DESC';
 }
 
-function armarMapaTasas(registros) {
-  const mapa = {};
+function armarMapaTasas(
+  registros: Array<{
+    Tasa_priky: string;
+    Tasa_mndfk: string;
+    Tasa_valor: Prisma.Decimal;
+    Tasa_fecha: Date;
+    monedas: { Mnd_nombre: string } | null;
+  }>
+): MapaTasas {
+  const mapa: MapaTasas = {};
 
   for (const reg of registros) {
-    const codigo = detectarCodigoMoneda(reg.monedas ? reg.monedas.Mnd_nombre : '', reg.Tasa_mndfk);
+    const codigo = detectarCodigoMoneda(
+      reg.monedas ? reg.monedas.Mnd_nombre : '',
+      reg.Tasa_mndfk
+    );
     if (!mapa[codigo]) {
       mapa[codigo] = {
         id: reg.Tasa_priky,
@@ -33,7 +80,10 @@ function armarMapaTasas(registros) {
   return mapa;
 }
 
-function calcularPrecios(precioUsd, mapaTasas) {
+export function calcularPrecios(
+  precioUsd: number | Prisma.Decimal,
+  mapaTasas: MapaTasas
+): PreciosConvertidos {
   const base = Number(precioUsd);
   const tasaVes = mapaTasas.VES ? Number(mapaTasas.VES.valor) : null;
   const tasaCop = mapaTasas.COP ? Number(mapaTasas.COP.valor) : null;
@@ -45,7 +95,7 @@ function calcularPrecios(precioUsd, mapaTasas) {
   };
 }
 
-async function obtenerMapaTasasActuales() {
+export async function obtenerMapaTasasActuales(): Promise<MapaTasas> {
   const registros = await prisma.tasas_cambio.findMany({
     include: {
       monedas: {
@@ -60,7 +110,7 @@ async function obtenerMapaTasasActuales() {
   return armarMapaTasas(registros);
 }
 
-async function getCategories() {
+export async function getCategories(): Promise<Array<{ id: string; nombre: string }>> {
   const rows = await prisma.tipos_productos.findMany({
     select: {
       TProd_prik: true,
@@ -77,13 +127,15 @@ async function getCategories() {
   }));
 }
 
-async function getLatestRates() {
+export async function getLatestRates(): Promise<TasaInfo[]> {
   const mapa = await obtenerMapaTasasActuales();
   return Object.values(mapa);
 }
 
-async function getPublicProducts(filtros = {}) {
-  const where = {
+export async function getPublicProducts(
+  filtros: FiltrosProductos = {}
+): Promise<ProductoPublico[]> {
+  const where: Prisma.productosWhereInput = {
     Prod_estad: 'EST-ACT'
   };
 
@@ -111,10 +163,7 @@ async function getPublicProducts(filtros = {}) {
           select: { TProd_name: true }
         }
       },
-      orderBy: [
-        { Prod_desta: 'desc' },
-        { Prod_names: 'asc' }
-      ]
+      orderBy: [{ Prod_desta: 'desc' }, { Prod_names: 'asc' }]
     }),
     obtenerMapaTasasActuales()
   ]);
@@ -142,7 +191,10 @@ async function getPublicProducts(filtros = {}) {
   });
 }
 
-async function getProductById(id, moneda = 'USD') {
+export async function getProductById(
+  id: string,
+  moneda = 'USD'
+): Promise<ProductoPublico | null> {
   const [prod, mapaTasas] = await Promise.all([
     prisma.productos.findFirst({
       where: {
@@ -182,12 +234,3 @@ async function getProductById(id, moneda = 'USD') {
     imagenPrincipal: null
   };
 }
-
-module.exports = {
-  getCategories,
-  getLatestRates,
-  getPublicProducts,
-  getProductById,
-  obtenerMapaTasasActuales,
-  calcularPrecios
-};

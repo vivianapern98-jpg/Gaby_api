@@ -1,9 +1,6 @@
-//import "dotenv/config";
-//import app from "./app.js";
+import app from './app.js';
+import { env } from './config/env.js';
 
-//const PORT = Number(process.env.PORT ?? 3002);
-
-//app.listen(PORT, () => {
-  //console.log(`Servidor de Gabys_api corriendo en http://localhost:${PORT}`);
-//});
-
+app.listen(env.PORT, () => {
+  console.log(`Gabys_api escuchando en http://localhost:${env.PORT}`);
+});

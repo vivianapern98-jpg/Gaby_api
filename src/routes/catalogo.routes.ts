@@ -1,10 +1,11 @@
-const express = require('express');
-const router = express.Router();
-const catalogController = require('../controllers/catalogo.controller');
+import { Router } from 'express';
+import * as catalogController from '../controllers/catalogo.controller.js';
+
+const router = Router();
 
 router.get('/categories', catalogController.listCategories);
 router.get('/rates', catalogController.listRates);
 router.get('/products', catalogController.listProducts);
 router.get('/products/:id', catalogController.getProduct);
 
-module.exports = router;
+export default router;

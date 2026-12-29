@@ -1,59 +1,60 @@
-const prisma = require('../config/prisma');
-const { obtenerMapaTasasActuales, calcularPrecios } = require('../services/catalogo.service');
-const cartService = require('../services/carrito.service');
+import { prisma } from '../config/prisma.js';
+import {
+  esMonedaValida,
+  formatearMonto,
+  generarSufijo,
+  obtenerTasaObjeto
+} from '../utils/currency.js';
+import { HttpError } from '../utils/errors.js';
+import * as cartService from './carrito.service.js';
+import { calcularPrecios, obtenerMapaTasasActuales } from './catalogo.service.js';
 
-const MONEDAS_VALIDAS = ['USD', 'VES', 'COP'];
-
-function obtenerTasaObjeto(moneda, mapaTasas) {
-  if (moneda === 'USD') {
-    return mapaTasas.USD || { id: null, valor: 1 };
-  }
-  return mapaTasas[moneda] || null;
+export interface CreateOrderPayload {
+  monedaPago?: string;
+  metodoPagoId?: string;
+  cuentaCobroId?: string | null;
+  referenciaPago?: string;
 }
 
-function formatearMonto(montoUsd, moneda, tasaValor) {
-  const convertido = Number(montoUsd) * Number(tasaValor);
-  if (moneda === 'COP') return Math.round(convertido);
-  return Number(convertido.toFixed(2));
-}
+const ESTADO_INICIAL = 'EST-ACT';
 
-async function createOrderFromCart(userId, payload) {
+export async function createOrderFromCart(
+  userId: string,
+  payload: CreateOrderPayload
+) {
   const monedaPago = String(payload.monedaPago || 'USD').toUpperCase();
   const metodoPagoId = String(payload.metodoPagoId || '').trim();
-  const cuentaCobroId = payload.cuentaCobroId ? String(payload.cuentaCobroId).trim() : null;
+  const cuentaCobroId = payload.cuentaCobroId
+    ? String(payload.cuentaCobroId).trim()
+    : null;
   const referenciaPago = String(payload.referenciaPago || '').trim();
-  const estadoInicial = payload.estadoInicial || 'EST-ACT';
 
-  if (!MONEDAS_VALIDAS.includes(monedaPago)) {
-    const err = new Error('Moneda inválida. Usa USD, VES o COP');
-    err.status = 400;
-    throw err;
+  if (!esMonedaValida(monedaPago)) {
+    throw new HttpError('Moneda inválida. Usa USD, VES o COP', 400);
   }
 
   if (!metodoPagoId || !referenciaPago) {
-    const err = new Error('metodoPagoId y referenciaPago son obligatorios');
-    err.status = 400;
-    throw err;
+    throw new HttpError('metodoPagoId y referenciaPago son obligatorios', 400);
   }
 
   const carrito = await cartService.getCartSummary(userId);
-  if (!carrito.items || carrito.items.length === 0) {
-    const err = new Error('El carrito está vacío');
-    err.status = 400;
-    throw err;
+  if (carrito.items.length === 0) {
+    throw new HttpError('El carrito está vacío', 400);
   }
 
   const mapaTasas = await obtenerMapaTasasActuales();
   const tasaObj = obtenerTasaObjeto(monedaPago, mapaTasas);
   if (!tasaObj || !tasaObj.id) {
-    const err = new Error(`No hay tasa registrada en tasas_cambio para ${monedaPago}`);
-    err.status = 409;
-    throw err;
+    throw new HttpError(
+      `No hay tasa registrada en tasas_cambio para ${monedaPago}`,
+      409
+    );
   }
 
+  const tasaId = tasaObj.id;
   const totalUsd = Number(carrito.totales.usd);
   const montoEnMonedaPago = formatearMonto(totalUsd, monedaPago, tasaObj.valor);
-  const sufijo = String(Date.now()).slice(-8);
+  const sufijo = generarSufijo();
 
   const resultado = await prisma.$transaction(async (tx) => {
     for (const item of carrito.items) {
@@ -69,9 +70,10 @@ async function createOrderFromCart(userId, payload) {
       });
 
       if (actualizado.count === 0) {
-        const err = new Error(`Stock insuficiente o producto no disponible: ${item.nombre}`);
-        err.status = 409;
-        throw err;
+        throw new HttpError(
+          `Stock insuficiente o producto no disponible: ${item.nombre}`,
+          409
+        );
       }
     }
 
@@ -80,14 +82,14 @@ async function createOrderFromCart(userId, payload) {
       data: {
         Vnt_prikey: ventaId,
         Vnt_fk_usu: userId,
-        Vnt_estado: estadoInicial,
+        Vnt_estado: ESTADO_INICIAL,
         Vnt_TipoCn: 'WEB',
         Vnt_montot: totalUsd
       }
     });
 
     for (let i = 0; i < carrito.items.length; i++) {
-      const item = carrito.items[i];
+      const item = carrito.items[i]!;
       await tx.detalle_venta.create({
         data: {
           Dv_prikey: `DV-${sufijo}-${i + 1}`,
@@ -108,8 +110,8 @@ async function createOrderFromCart(userId, payload) {
         Pag_fkaptd: null,
         Pag_fk_mtd: metodoPagoId,
         PagfkCntCo: cuentaCobroId,
-        Pg_fk_tasa: tasaObj.id,
-        Pag_estado: estadoInicial,
+        Pg_fk_tasa: tasaId,
+        Pag_estado: ESTADO_INICIAL,
         Pag_Tpopag: 'TOTAL',
         Pag_RefPgo: referenciaPago,
         Pg_ttlmond: montoEnMonedaPago,
@@ -122,7 +124,7 @@ async function createOrderFromCart(userId, payload) {
       codigo: ventaId,
       pago_id: pagoId,
       moneda_pago: monedaPago,
-      tasa_id: tasaObj.id,
+      tasa_id: tasaId,
       tasa_valor: Number(tasaObj.valor),
       totales: calcularPrecios(totalUsd, mapaTasas),
       monto_reportado: montoEnMonedaPago,
@@ -135,7 +137,7 @@ async function createOrderFromCart(userId, payload) {
   return resultado;
 }
 
-async function getMyOrders(userId) {
+export async function getMyOrders(userId: string) {
   return prisma.ventas.findMany({
     where: { Vnt_fk_usu: userId },
     include: {
@@ -150,7 +152,7 @@ async function getMyOrders(userId) {
   });
 }
 
-async function getMyOrderById(userId, ventaId) {
+export async function getMyOrderById(userId: string, ventaId: string) {
   return prisma.ventas.findFirst({
     where: {
       Vnt_prikey: ventaId,
@@ -166,9 +168,3 @@ async function getMyOrderById(userId, ventaId) {
     }
   });
 }
-
-module.exports = {
-  createOrderFromCart,
-  getMyOrders,
-  getMyOrderById
-};
