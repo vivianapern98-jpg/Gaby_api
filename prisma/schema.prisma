@@ -1,0 +1,241 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+model apartados {
+  Aptd_priky       String             @id @db.VarChar(25)
+  Aptd_fkusu       String             @db.VarChar(20)
+  Aptd_fkstt       String             @db.VarChar(20)
+  Aptd_fchap       DateTime           @default(now()) @db.Timestamp(6)
+  Aptd_Mttal       Decimal            @db.Decimal(12, 2)
+  Aptd_PorIn       Decimal            @default(40) @db.Decimal(5, 2)
+  Aptd_AbnIn       Decimal            @db.Decimal(12, 2)
+  Aptd_SalPn       Decimal            @db.Decimal(12, 2)
+  estados          estados            @relation(fields: [Aptd_fkstt], references: [Est_prikey], onDelete: NoAction, onUpdate: NoAction)
+  usuarios         usuarios           @relation(fields: [Aptd_fkusu], references: [Usu_prikey], onDelete: NoAction, onUpdate: NoAction)
+  detalle_apartado detalle_apartado[]
+  pagos            pagos[]
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+model compra_stock {
+  Pdd_prikey  String      @id @db.VarChar(25)
+  Pdd_fkprod  String      @db.VarChar(25)
+  Pdd_fkprov  String      @db.VarChar(20)
+  Pddfkstate  String      @db.VarChar(20)
+  Pdd_cantda  Int
+  Pdd_costoU  Decimal     @db.Decimal(12, 2)
+  Pdd_fchact  DateTime    @db.Timestamp(6)
+  productos   productos   @relation(fields: [Pdd_fkprod], references: [Prod_priky], onDelete: NoAction, onUpdate: NoAction)
+  proveedores proveedores @relation(fields: [Pdd_fkprov], references: [Prov_priky], onDelete: NoAction, onUpdate: NoAction)
+  estados     estados     @relation(fields: [Pddfkstate], references: [Est_prikey], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+model cuentas_cobro {
+  CntCo_pkey   String       @id @db.VarChar(20)
+  CntCo_FkMt   String       @db.VarChar(20)
+  CntCo_titl   String       @db.VarChar(60)
+  CntCo_IDen   String?      @db.VarChar(25)
+  CntCo_DetC   String       @db.VarChar(100)
+  CntCo_Banc   String?      @db.VarChar(50)
+  CntCo_Inst   String?
+  CntCo_acti   Boolean      @default(true)
+  metodos_pago metodos_pago @relation(fields: [CntCo_FkMt], references: [Mpa_prikey], onDelete: NoAction, onUpdate: NoAction)
+  pagos        pagos[]
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+model detalle_apartado {
+  Daptd_prik String    @id @db.VarChar(25)
+  Daptd_fkap String    @db.VarChar(25)
+  Daptd_fkpd String    @db.VarChar(25)
+  Daptd_cntd Int
+  DaptdPreca Decimal   @db.Decimal(12, 2)
+  Daptd_Subt Decimal   @db.Decimal(12, 2)
+  apartados  apartados @relation(fields: [Daptd_fkap], references: [Aptd_priky], onDelete: NoAction, onUpdate: NoAction)
+  productos  productos @relation(fields: [Daptd_fkpd], references: [Prod_priky], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+model detalle_venta {
+  Dv_prikey  String    @id @db.VarChar(25)
+  Dv_fk_vnta String    @db.VarChar(25)
+  Dv_fk_prod String    @db.VarChar(25)
+  Dv_cantida Int
+  Dv_precioU Decimal   @db.Decimal(12, 2)
+  Dv_sbtotal Decimal   @db.Decimal(12, 2)
+  productos  productos @relation(fields: [Dv_fk_prod], references: [Prod_priky], onDelete: NoAction, onUpdate: NoAction)
+  ventas     ventas    @relation(fields: [Dv_fk_vnta], references: [Vnt_prikey], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model estados {
+  Est_prikey   String         @id @db.VarChar(20)
+  Est_nombre   String?        @db.VarChar(30)
+  apartados    apartados[]
+  compra_stock compra_stock[]
+  facturas     facturas[]
+  pagos        pagos[]
+  productos    productos[]
+  usuarios     usuarios[]
+  ventas       ventas[]
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+model facturas {
+  Fct_prikey String   @id @db.VarChar(25)
+  Fct_fk_pag String   @db.VarChar(25)
+  Fct_estado String   @db.VarChar(20)
+  Fct_numero String   @unique @db.VarChar(40)
+  Fct_fechas DateTime @default(now()) @db.Timestamp(6)
+  Fctrutapdf String?  @db.VarChar(255)
+  estados    estados  @relation(fields: [Fct_estado], references: [Est_prikey], onDelete: NoAction, onUpdate: NoAction)
+  pagos      pagos    @relation(fields: [Fct_fk_pag], references: [Pag_prikey], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model metodos_pago {
+  Mpa_prikey    String          @id @db.VarChar(20)
+  Mpa_nombre    String          @db.VarChar(40)
+  cuentas_cobro cuentas_cobro[]
+  pagos         pagos[]
+}
+
+model monedas {
+  Mnd_prikey   String         @id @db.VarChar(15)
+  Mnd_nombre   String         @db.VarChar(30)
+  tasas_cambio tasas_cambio[]
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+model notificaciones {
+  Noti_priky String     @id @db.VarChar(25)
+  Noti_fkusu String     @db.VarChar(20)
+  Noti_fkprd String?    @db.VarChar(25)
+  Noti_tipos String?    @db.VarChar(30)
+  Noti_descr String
+  Noti_fecha DateTime   @default(now()) @db.Timestamp(6)
+  Noti_leida Boolean    @default(false)
+  productos  productos? @relation(fields: [Noti_fkprd], references: [Prod_priky], onDelete: NoAction, onUpdate: NoAction)
+  usuarios   usuarios   @relation(fields: [Noti_fkusu], references: [Usu_prikey], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+model pagos {
+  Pag_prikey    String         @id @db.VarChar(25)
+  Pag_fk_vnt    String?        @db.VarChar(25)
+  Pag_fkaptd    String?        @db.VarChar(25)
+  Pag_fk_mtd    String         @db.VarChar(20)
+  PagfkCntCo    String?        @db.VarChar(20)
+  Pg_fk_tasa    String         @db.VarChar(20)
+  Pag_estado    String         @db.VarChar(20)
+  Pag_Tpopag    String         @db.VarChar(20)
+  Pag_RefPgo    String?        @db.VarChar(60)
+  Pg_ttlmond    Decimal        @db.Decimal(12, 2)
+  Pag_fechas    DateTime       @default(now()) @db.Timestamp(6)
+  Pag_VerifA    Boolean        @default(false)
+  facturas      facturas[]
+  estados       estados        @relation(fields: [Pag_estado], references: [Est_prikey], onDelete: NoAction, onUpdate: NoAction)
+  metodos_pago  metodos_pago   @relation(fields: [Pag_fk_mtd], references: [Mpa_prikey], onDelete: NoAction, onUpdate: NoAction)
+  ventas        ventas?        @relation(fields: [Pag_fk_vnt], references: [Vnt_prikey], onDelete: NoAction, onUpdate: NoAction)
+  apartados     apartados?     @relation(fields: [Pag_fkaptd], references: [Aptd_priky], onDelete: NoAction, onUpdate: NoAction)
+  cuentas_cobro cuentas_cobro? @relation(fields: [PagfkCntCo], references: [CntCo_pkey], onDelete: NoAction, onUpdate: NoAction)
+  tasas_cambio  tasas_cambio   @relation(fields: [Pg_fk_tasa], references: [Tasa_priky], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+model productos {
+  Prod_priky       String             @id @db.VarChar(25)
+  Prod_fk_tp       String             @db.VarChar(20)
+  Prodprovfk       String?            @db.VarChar(20)
+  Prod_estad       String             @db.VarChar(20)
+  Prod_names       String             @db.VarChar(80)
+  Prod_descr       String?
+  Prod_costo       Decimal            @db.Decimal(12, 2)
+  Prod_venta       Decimal            @db.Decimal(12, 2)
+  Prod_stcka       Int                @default(0)
+  Prod_stckm       Int                @default(0)
+  Prod_desta       Boolean            @default(false)
+  compra_stock     compra_stock[]
+  detalle_apartado detalle_apartado[]
+  detalle_venta    detalle_venta[]
+  notificaciones   notificaciones[]
+  estados          estados            @relation(fields: [Prod_estad], references: [Est_prikey], onDelete: NoAction, onUpdate: NoAction)
+  tipos_productos  tipos_productos    @relation(fields: [Prod_fk_tp], references: [TProd_prik], onDelete: NoAction, onUpdate: NoAction)
+  proveedores      proveedores?       @relation(fields: [Prodprovfk], references: [Prov_priky], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model proveedores {
+  Prov_priky   String         @id @db.VarChar(20)
+  Prov_names   String         @db.VarChar(50)
+  Prov_phone   String?        @db.VarChar(40)
+  Prov_direc   String?
+  compra_stock compra_stock[]
+  productos    productos[]
+}
+
+model roles {
+  Rol_prikey String     @id @db.VarChar(20)
+  Rol_nombre String     @db.VarChar(30)
+  usuarios   usuarios[]
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+model tasas_cambio {
+  Tasa_priky String   @id @db.VarChar(20)
+  Tasa_mndfk String   @db.VarChar(15)
+  Tasa_valor Decimal  @db.Decimal(14, 4)
+  Tasa_fecha DateTime @db.Date
+  pagos      pagos[]
+  monedas    monedas  @relation(fields: [Tasa_mndfk], references: [Mnd_prikey], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model tipos_productos {
+  TProd_prik String      @id @db.VarChar(20)
+  TProd_name String      @db.VarChar(50)
+  productos  productos[]
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+model usuarios {
+  Usu_prikey     String           @id @db.VarChar(20)
+  Usu_rolefk     String           @db.VarChar(20)
+  Usu_fkestd     String           @db.VarChar(20)
+  Usu_cedula     String           @unique @db.VarChar(20)
+  Usu_nombre     String           @db.VarChar(30)
+  Usu_apellid    String           @db.VarChar(30)
+  Usu_tlfono     String?          @db.VarChar(20)
+  Usu_correo     String?          @db.VarChar(60)
+  Usu_direcc     String?
+  Usu_passwd     String           @db.VarChar(255)
+  Usu_create     DateTime?        @default(now()) @db.Timestamp(6)
+  Usu_update     DateTime?        @db.Timestamp(6)
+  Usu_logins     DateTime?        @db.Timestamp(6)
+  apartados      apartados[]
+  notificaciones notificaciones[]
+  estados        estados          @relation(fields: [Usu_fkestd], references: [Est_prikey], onDelete: NoAction, onUpdate: NoAction)
+  roles          roles            @relation(fields: [Usu_rolefk], references: [Rol_prikey], onDelete: NoAction, onUpdate: NoAction)
+  ventas         ventas[]
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+model ventas {
+  Vnt_prikey    String          @id @db.VarChar(25)
+  Vnt_fk_usu    String          @db.VarChar(20)
+  Vnt_estado    String          @db.VarChar(20)
+  Vnt_TipoCn    String          @db.VarChar(20)
+  Vnt_fechas    DateTime        @default(now()) @db.Timestamp(6)
+  Vnt_montot    Decimal         @db.Decimal(12, 2)
+  detalle_venta detalle_venta[]
+  pagos         pagos[]
+  estados       estados         @relation(fields: [Vnt_estado], references: [Est_prikey], onDelete: NoAction, onUpdate: NoAction)
+  usuarios      usuarios        @relation(fields: [Vnt_fk_usu], references: [Usu_prikey], onDelete: NoAction, onUpdate: NoAction)
+}
